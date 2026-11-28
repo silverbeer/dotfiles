@@ -61,7 +61,7 @@
     "ghRepo": "missing-table",
     "epicGlobs": [
       "*paper*",
-      "mt — *",
+      "mt \u2014 *",
       "*mt-mcp*"
     ],
     "note": "*paper* spans MT + STK; MT is the deadline half",
@@ -213,7 +213,7 @@
     ],
     "ghRepo": "sb-agents",
     "epicGlobs": [
-      "agt — *"
+      "agt \u2014 *"
     ]
   },
   {
@@ -223,7 +223,19 @@
     ],
     "ghRepo": "sb-observability",
     "epicGlobs": [
-      "obs — *"
+      "obs \u2014 *"
+    ]
+  },
+  {
+    "label": "NOTIFY",
+    "dirGlobs": [
+      "sb-notify"
+    ],
+    "ghRepo": "sb-notify",
+    "epicGlobs": [
+      "notify *",
+      "notify \u2014*",
+      "*sb-notify*"
     ]
   }
 ]
