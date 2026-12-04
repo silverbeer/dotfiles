@@ -452,6 +452,40 @@ if [[ "$resolved_count" -gt 0 ]]; then
     < <(jq -r '.resolved[] | [.gate_id, .ticket, .status] | @tsv' <<<"$RESOLVED_JSON")
 fi
 
+# ------------------------------------------- 2b. worktree sweep (SB-1994)
+#
+# handle_merge_gate runs worktree-done after each merge it makes (SB-1581), but
+# anything worktree-done refused, and every worktree from before SB-1581, stayed
+# on the PVC for good: `jt git prune` runs on the host and never sees these
+# clones. By 2026-12-04 that was 29 worktrees and 3.1 GB, 3 GB of it a single
+# Rust target/. Once a day, offer every worktree to worktree-done. It keeps
+# anything with uncommitted work, without a merged PR, or ahead of its PR, so
+# this can only remove what a merge already finished with.
+sweep_worktrees() {
+  local root="$STATE/worktrees" marker="$STATE/worktree-sweep.last"
+  local today wt key out removed=0 kept=0
+  [[ -n "$LINEAR_SCRIPTS" && -d "$root" ]] || return 0
+  today="$(date +%F)"
+  if [[ "$(cat "$marker" 2>/dev/null || true)" == "$today" ]]; then
+    return 0
+  fi
+  for wt in "$root"/*/; do
+    [[ -d "$wt" ]] || continue
+    key="$(basename "$wt" | tr '[:lower:]' '[:upper:]')"
+    if out="$(bash "$LINEAR_SCRIPTS/linear.sh" worktree-done "$key" </dev/null 2>&1)" \
+       && [[ "$out" == *"removed "* ]]; then
+      removed=$((removed + 1))
+    else
+      kept=$((kept + 1))
+      note "sweep kept $key: ${out##*$'\n'}"
+    fi
+  done
+  printf '%s\n' "$today" >"$marker"
+  note "worktree sweep: $removed removed, $kept kept"
+}
+
+sweep_worktrees || note "worktree sweep failed — retried next tick"
+
 # ------------------------------------------------------- 3. pick, if idle
 
 if [[ "$acted" -eq 0 ]]; then
