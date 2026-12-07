@@ -142,6 +142,7 @@ linear.sh worktree-done SB-N                      # 2 — same, for a linear.sh 
 | `jt doctor` shows **Git hygiene ⚠**, or disk is low | `jt git schedule status`, then `jt git audit` and `jt --yes git prune` |
 | New machine, or `jt git schedule status` says not loaded | `jt git schedule install` |
 | `jt doctor` shows **k3s build cache ⚠** or **k3s upkeep ⚠** | `jt k3s schedule status`, then `jt --yes k3s maintain` (prunes dangling images + BuildKit cache, trims the VM) |
+| `jt doctor` shows **Rust build output ⚠**, or after a day of many worktrees or a Rust toolchain bump | `jt --dry-run disk cargo-clean`, then `jt --yes disk cargo-clean` (`cargo clean` per repo whose `target/` is over the threshold; the next build is slower, nothing else lost) |
 | New machine with Rancher Desktop, or `jt k3s schedule status` says not loaded | `jt k3s schedule install` (weekly, Sunday 04:00) |
 
 - `jt git prune` only deletes **PRUNE** items (PR merged on GitHub, nothing
