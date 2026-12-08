@@ -92,6 +92,28 @@ rcl() {
   echo "claude running in $repo on $host (session ${s#session:})"
 }
 
+# mini [REPO] — open a shell on the Mac mini over Tailscale, inside a tmux
+# session that survives the SSH connection dropping (hotel Wi-Fi, lid closed).
+# Attaches if the session exists, creates it otherwise (`tmux new -A`).
+#   mini                 session "main", in ~
+#   mini missing-table   session "missing-table", in ~/gitrepos/missing-table
+# Then run `claude` as usual. Detach with Ctrl-b d; `mini REPO` again resumes.
+# Works anywhere the laptop is on the tailnet (MagicDNS name, not the LAN IP).
+# tmux is called by absolute path: `ssh host cmd` starts a non-login shell, which
+# reads only ~/.zshenv, so Homebrew is not on its PATH. tmux's own shell is a
+# login shell, so claude, op and the rest are on PATH inside it.
+# On the mini itself it skips ssh and just attaches locally.
+mini() {
+  local repo=${1:-} name=${1:-main} dir='$HOME'
+  [[ -n $repo ]] && dir="\$HOME/gitrepos/${(q)repo}"
+  local cmd="test -d $dir || { echo \"mini: $dir not found\" >&2; exit 1; }; exec /opt/homebrew/bin/tmux new -A -s ${(q)name} -c $dir"
+  if [[ $(hostname -s) == Toms-Mac-mini ]]; then
+    sh -c "$cmd"
+  else
+    ssh -t silverbeer@toms-mac-mini "$cmd"
+  fi
+}
+
 # Prompt (config: ~/.config/starship.toml). Shows repo, branch, dirty state and
 # the Linear ticket parsed from the branch name. Keep this last — starship's
 # init must run after anything that touches PROMPT.
