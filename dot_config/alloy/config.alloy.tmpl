@@ -1,0 +1,88 @@
+{{- /* Mac mini only (SB-1991): same hostname gate as io.silverbeer.triage.plist.tmpl. Renders empty elsewhere, and chezmoi skips empty files. */ -}}
+{{- if eq .chezmoi.hostname "Toms-Mac-mini" -}}
+// Grafana Alloy on the mac mini — off-machine heartbeat (SB-1991).
+//
+// Pushes a handful of host metrics to Grafana Cloud. The alert rule
+// "mac mini heartbeat missing" fires when up{job="mac-mini"} has been absent
+// for 15 minutes, so Grafana Cloud notices even when the mini (and every
+// on-box alert) is down.
+//
+// Free tier is 10k active series and LKE already uses ~6.6k. Everything goes
+// through the keep-allowlist below; never ship the full node-exporter set.
+// SB-2071 (match-scraper kube-state-metrics) extends the allowlist, not this
+// file's scope.
+//
+// Secret: the push token is read from a 0600 file provisioned from
+// op://agents/grafana-mac-mini-push/credential (a Grafana Cloud access-policy
+// token with metrics:write; the glsa_ token in grafana-sb-observability
+// cannot push). Never inline it here.
+// Served by `brew services start grafana-alloy`, which loads every *.alloy
+// file in /opt/homebrew/etc/grafana-alloy (this file is symlinked there).
+
+local.file "push_token" {
+  filename  = sys.env("HOME") + "/.config/alloy/grafana-push-token"
+  is_secret = true
+}
+
+prometheus.exporter.unix "host" {
+  set_collectors = ["boottime", "filesystem", "loadavg"]
+}
+
+discovery.relabel "host" {
+  targets = prometheus.exporter.unix.host.targets
+
+  rule {
+    target_label = "instance"
+    replacement  = "toms-mac-mini"
+  }
+  rule {
+    target_label = "job"
+    replacement  = "mac-mini"
+  }
+}
+
+prometheus.scrape "host" {
+  targets         = discovery.relabel.host.output
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.allowlist.receiver]
+}
+
+prometheus.relabel "allowlist" {
+  // up is the heartbeat itself. Everything else is context for the alert.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "up|node_boot_time_seconds|node_load1|node_filesystem_avail_bytes|node_filesystem_size_bytes"
+    action        = "keep"
+  }
+  // Filesystem metrics only for the data volume, not every APFS mount.
+  // RE2 has no negative lookahead, so mark the series to keep, drop
+  // unmarked filesystem series, then remove the marker.
+  rule {
+    source_labels = ["mountpoint"]
+    regex         = "/System/Volumes/Data"
+    target_label  = "__tmp_keep"
+    replacement   = "1"
+  }
+  rule {
+    source_labels = ["__name__", "__tmp_keep"]
+    regex         = "node_filesystem_.+;"
+    action        = "drop"
+  }
+  rule {
+    regex  = "__tmp_keep"
+    action = "labeldrop"
+  }
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+prometheus.remote_write "grafana_cloud" {
+  endpoint {
+    url = "https://prometheus-prod-56-prod-us-east-2.grafana.net/api/prom/push"
+
+    basic_auth {
+      username = "2293577"
+      password = local.file.push_token.content
+    }
+  }
+}
+{{- end }}

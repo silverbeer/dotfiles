@@ -1,0 +1,39 @@
+{{- if eq .chezmoi.hostname "Toms-Mac-mini" -}}
+#!/usr/bin/env bash
+# One-time, Mac mini only (SB-1991): run Grafana Alloy as the off-machine
+# heartbeat. Alloy pushes a few host metrics to Grafana Cloud, and a Grafana
+# alert ("mac mini heartbeat missing") fires when they stop for 15 minutes.
+#
+# The config itself is ~/.config/alloy/config.alloy (chezmoi-managed). This
+# script does the parts chezmoi cannot: install the formula, provision the push
+# token from 1Password into a 0600 file, point brew's config dir at the managed
+# file, and start the service. Non-fatal throughout, like the other run_once
+# scripts: a locked op prints the manual command instead.
+set -uo pipefail
+
+TOKEN_FILE="$HOME/.config/alloy/grafana-push-token"
+OP_REF='op://agents/grafana-mac-mini-push/credential'
+BREW_CONF_DIR=/opt/homebrew/etc/grafana-alloy
+
+command -v brew >/dev/null 2>&1 || { echo "WARN: brew missing; skipping Alloy"; exit 0; }
+brew list grafana-alloy >/dev/null 2>&1 || brew install grafana-alloy
+
+mkdir -p "$(dirname "$TOKEN_FILE")" "$BREW_CONF_DIR"
+ln -sf "$HOME/.config/alloy/config.alloy" "$BREW_CONF_DIR/config.alloy"
+
+if [ ! -s "$TOKEN_FILE" ]; then
+  if command -v op >/dev/null 2>&1 && op read "$OP_REF" >"$TOKEN_FILE" 2>/dev/null && [ -s "$TOKEN_FILE" ]; then
+    chmod 600 "$TOKEN_FILE"
+    echo "Alloy push token created from 1Password ($TOKEN_FILE)"
+  else
+    rm -f "$TOKEN_FILE"
+    echo "WARN: could not create $TOKEN_FILE from 1Password."
+    echo "  Run once, then: brew services restart grafana-alloy"
+    echo "    op read '$OP_REF' > $TOKEN_FILE && chmod 600 $TOKEN_FILE"
+    exit 0
+  fi
+fi
+
+brew services start grafana-alloy
+exit 0
+{{ end -}}
