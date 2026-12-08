@@ -22,14 +22,16 @@ mkdir -p "$(dirname "$TOKEN_FILE")" "$BREW_CONF_DIR"
 ln -sf "$HOME/.config/alloy/config.alloy" "$BREW_CONF_DIR/config.alloy"
 
 if [ ! -s "$TOKEN_FILE" ]; then
-  if command -v op >/dev/null 2>&1 && op read "$OP_REF" >"$TOKEN_FILE" 2>/dev/null && [ -s "$TOKEN_FILE" ]; then
+  # -n: no trailing newline. Alloy sends the file's bytes verbatim as the
+  # basic-auth password, so a newline would break auth.
+  if command -v op >/dev/null 2>&1 && (umask 077; op read -n "$OP_REF" >"$TOKEN_FILE") 2>/dev/null && [ -s "$TOKEN_FILE" ]; then
     chmod 600 "$TOKEN_FILE"
     echo "Alloy push token created from 1Password ($TOKEN_FILE)"
   else
     rm -f "$TOKEN_FILE"
     echo "WARN: could not create $TOKEN_FILE from 1Password."
     echo "  Run once, then: brew services restart grafana-alloy"
-    echo "    op read '$OP_REF' > $TOKEN_FILE && chmod 600 $TOKEN_FILE"
+    echo "    op read -n '$OP_REF' > $TOKEN_FILE && chmod 600 $TOKEN_FILE"
     exit 0
   fi
 fi
