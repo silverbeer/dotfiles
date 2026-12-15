@@ -237,5 +237,13 @@
       "notify \u2014*",
       "*sb-notify*"
     ]
+  },
+  {
+    "label": "SB-Bots",
+    "dirGlobs": [
+      "sb-bots"
+    ],
+    "ghRepo": "sb-bots",
+    "epicGlobs": []
   }
 ]
