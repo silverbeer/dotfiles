@@ -117,6 +117,16 @@
     ]
   },
   {
+    "label": "MTR",
+    "dirGlobs": [
+      "mt-roblox"
+    ],
+    "ghRepo": "mt-roblox",
+    "epicGlobs": [
+      "*roblox*"
+    ]
+  },
+  {
     "label": "MTI",
     "dirGlobs": [
       "mt-ios"
