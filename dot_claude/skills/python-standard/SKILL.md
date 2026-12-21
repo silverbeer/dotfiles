@@ -9,22 +9,18 @@ The full standard is in [STANDARD.md](STANDARD.md), next to this file. **Read it
 before you act.** This file only says how to apply it; if the two disagree,
 STANDARD.md wins.
 
-## Status: v1, reference in progress
+## Reference
 
-missing-table (MT) is the reference implementation, tracked in
-[SB-2288](https://linear.app/silverbeer/issue/SB-2288). It has not shipped yet.
-Check before relying on it:
+missing-table (MT) is the reference implementation
+([SB-2288](https://linear.app/silverbeer/issue/SB-2288), merged). When adopting,
+copy from MT, not from the examples in STANDARD.md:
 
-```bash
-linear issue view SB-2288    # State: Done = the reference has merged
-```
+- `docs/02-development/python-toolchain.md`: the standard, plus MT's own notes
+- `scripts/check-python-version.sh`: the check
+- `backend/pyproject.toml`, `backend/Dockerfile`, `.github/dependabot.yml`,
+  `.github/workflows/`: worked examples of every row in "Layout"
 
-Until SB-2288 is Done:
-
-- **Run `adopt` only when the user asks for it by name.** A failed audit, a
-  dependency change or an upgrade request is not a request to adopt.
-- `scripts/check-python-version.sh` may not exist in MT yet. If it is missing,
-  say so. Do not write a separate version of it in another repo.
+If MT and STANDARD.md disagree, say so. Do not pick one without asking.
 
 ## Which procedure
 
@@ -55,7 +51,9 @@ Reports where a repo differs from the standard. **Changes nothing**: no edits, n
    and with each rule in "The check". Run `scripts/check-python-version.sh` if
    the repo has it.
 3. Check that the lock is current with `uv lock --check`, which does not write.
-4. Check every upper cap and every `==` pin for the four parts of a HOLD.
+4. Check every upper cap and every `==` pin for the four parts of a HOLD, and
+   every Dependabot `ignore` too: a hold forced by another package's cap exists
+   only there.
 5. Report one table per project: rule, what the repo has (`file:line`), what the
    standard wants. List what you could not check separately. If there are no
    differences, say so.
@@ -65,15 +63,15 @@ difference.
 
 ## adopt
 
-Brings one repo up to the standard, in one ticket and one PR. Check the gate in
-"Status" first.
+Brings one repo up to the standard, in one ticket and one PR.
 
 1. Run `audit`. Its table is the scope of the PR.
 2. Keep the Python minor the repo already runs. A new minor is a separate
    `upgrade`, so that a failure has one possible cause.
-3. Copy the files listed under "Layout" from MT and change only what is specific
-   to the repo. Take exact uv versions from MT, not from the examples in
-   STANDARD.md.
+3. Copy the files listed under "Layout" from MT, including
+   `scripts/check-python-version.sh`, and change only what is specific to the
+   repo. Take exact uv versions from MT. Wire the check into CI as the first
+   step of the lint job.
 4. Move `requirements.txt` projects to `pyproject.toml` + `uv.lock`. Keep the
    resolved versions the same where possible, and list any that moved.
 5. For each existing cap, find the reason in git history or upstream. Write the
@@ -100,10 +98,11 @@ git grep -n -A4 'HOLD ' -- '*pyproject.toml' '.github/dependabot.y*ml'
 
 For each one, check its lift condition against the upstream changelog or issue:
 
-- **Met:** remove the cap and the matching Dependabot `ignore`, run
+- **Met:** remove the cap (if there is one) and the matching Dependabot `ignore`, run
   `uv lock --upgrade-package <name>`, then run the tests.
 - **Not met:** update the date and the reason in both places.
-- **Missing any of the four parts:** remove the hold. If the tests then fail, that
+- **Missing any of the four parts:** remove the hold. A forced hold has no cap
+  in `pyproject.toml`; that does not count as a missing part. If the tests then fail, that
   failure is the reason to write down.
 
 Report each hold as lifted, renewed or removed.
