@@ -194,6 +194,12 @@ All repositories should have branch protection enabled on the `main` branch:
 - Habit building: Even solo developers benefit from PR workflow
 - GitOps compatibility: Allows automated tag updates while maintaining protection
 
+## Python Projects
+
+Python projects follow the SB Python standard. Use the `python-standard` skill
+before changing a Python version, a dependency, a Python Dockerfile or Python CI.
+`.python-version` is the only place a Python version is chosen.
+
 ## Personal Todo Capture
 
 The `todo` skill is the user's **life** list — a second brain for errands,
