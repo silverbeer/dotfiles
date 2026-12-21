@@ -39,6 +39,7 @@
 !.claude/skills/gatekeeper
 !.claude/skills/cycle-runner
 !.claude/skills/po-agent
+!.claude/skills/python-standard
 .claude/worktrees
 # Python bytecode left by running skill tests from the source tree.
 .claude/**/__pycache__
