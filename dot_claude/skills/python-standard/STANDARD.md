@@ -18,6 +18,7 @@ The rule underneath all of it: **every version is written down exactly once,**
 | `uv.lock` | Every resolved version, committed |  |
 | `Dockerfile` `FROM` | The runtime image, same minor as `.python-version` | `python:3.14-slim` |
 | `Dockerfile` uv copy | uv, pinned exactly | `COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/` |
+| `Dockerfile` `ENV` | uv may not download a Python | `UV_PYTHON_DOWNLOADS=never` |
 | `.github/dependabot.yml` | Weekly updates for `uv`, `docker`, `github-actions` |  |
 | `scripts/check-python-version.sh` | CI check that the places above agree |  |
 
@@ -32,6 +33,10 @@ floor (`>=3.12`) instead.
 | A laptop | uv (`uv sync` installs it if missing) | `.python-version` |
 | CI | uv, via `astral-sh/setup-uv`; **no** `actions/setup-python` | `.python-version` |
 | Docker | the official `python:X.Y-slim` image | `FROM`, checked against `.python-version` |
+
+In Docker, `UV_PYTHON_DOWNLOADS=never` makes the image's own Python the only
+one uv may use. If it does not satisfy `requires-python`, `uv sync --locked`
+fails the build; uv never downloads a second Python to cover the mismatch.
 
 CI does not set a Python version anywhere. `setup-uv` installs uv, and
 `uv sync --locked` installs the Python `.python-version` names. Its
@@ -50,6 +55,21 @@ uv python pin 3.14        # writes .python-version
 
 `--locked` everywhere but a laptop: a build that silently re-resolves is not
 reproducible.
+
+A standalone script that runs outside the project environment still takes its
+Python from `.python-version`; it never names a version of its own:
+
+```bash
+uv run --no-project --python "$(cat backend/.python-version)" --with psycopg2-binary scripts/x.py
+```
+
+## Ruff on Python 3.14+
+
+In a FastAPI or Pydantic project, keep ruff's `TC001`, `TC002`, `TC003` and
+`UP037` off. From 3.14 these rules move imports used only in annotations under
+`TYPE_CHECKING` (or unquote annotations). FastAPI and Pydantic read annotations
+at runtime, so a hidden import breaks an endpoint, and no lint or type check
+catches it.
 
 ## Holding a package back
 
@@ -70,6 +90,12 @@ these, written where the next person will see them:
 4. **A lift condition**: what has to change upstream (or here) for the hold to go.
 
 A hold without all four is removed at the next review.
+
+**A hold forced by another package's cap** (for example `httpx`, held back by
+`supabase`'s upper bound) has no cap in `pyproject.toml` to annotate. Its HOLD
+is the Dependabot `ignore` alone: the reason names the capping package, plus
+the date and the lift condition (usually "when <that package> raises its cap").
+Do not add a cap to `pyproject.toml` just to annotate it.
 
 ## Cadence
 
@@ -104,6 +130,7 @@ One ticket, one PR:
 
 * `requires-python` does not name the minor in `.python-version`
 * a `Dockerfile` `FROM python:` tag has a different minor
+* `[tool.ruff] target-version` or `[tool.mypy] python_version` names a different minor
 * a workflow uses `actions/setup-python` or `setup-uv`'s `python-version`
-* a `Dockerfile` copies `ghcr.io/astral-sh/uv:latest`
-* a dependency in `pyproject.toml` has an upper cap with no `HOLD` comment
+* a `Dockerfile` copies `ghcr.io/astral-sh/uv:latest`, or installs uv with pip
+* a dependency in `pyproject.toml` has an upper cap or an exact pin with no `HOLD` comment
