@@ -4,7 +4,7 @@
 # check-modify-settings.sh — dot_claude/modify_settings.json.tmpl is the one
 # piece of genuinely tricky logic in this repo. Claude Code rewrites
 # ~/.claude/settings.json at runtime, so the script has to merge rather than
-# overwrite: enforce hooks/statusLine, union permissions.allow, seed defaults,
+# overwrite: enforce the rtk hook and statusLine, keep other hooks, union permissions.allow, seed defaults,
 # and preserve everything it has never heard of.
 #
 # The positives below are the contract. The negatives break the template in a
@@ -27,10 +27,13 @@ test_merge_preserves_runtime_keys_and_unions_the_allow_list() {
   assert_out 'ok   .permissions.allow | index("Bash") != null'
 }
 
-test_hooks_and_status_line_are_enforced_not_merged() {
+test_rtk_hook_and_status_line_are_enforced_other_hooks_kept() {
   need_bin chezmoi jq
   assert_ok check-modify-settings.sh
   assert_out "ok   .hooks.PreToolUse[0].hooks[0].command"
+  assert_out 'ok   [.hooks[][].hooks[].command | select(endswith("rtk-rewrite.sh"))] | length'
+  assert_out 'ok   [.hooks.PreToolUse[] | select(.matcher == "*") | .hooks[].command] | join(",")'
+  assert_out "ok   .hooks.Stop[0].hooks[0].command"
   assert_out "ok   .statusLine.command"
 }
 
@@ -66,19 +69,40 @@ test_clobbering_the_allow_list_is_caught() {
   assert_out "expected 'true'"
 }
 
-# NEGATIVE: drop the `.hooks = $can.hooks` enforcement, so the live (stale)
-# hook wins. The seed in the check sets PreToolUse to an empty array, which is
-# exactly what a machine looks like after Claude Code has rewritten the file.
+# NEGATIVE: stop prepending the canonical rtk entry, so only the live hooks
+# remain (with the stale rtk path filtered out). The seed in the check carries a
+# stale rtk path, which is what a machine with a different $HOME looks like.
 test_not_enforcing_the_rtk_hook_is_caught() {
   need_bin chezmoi jq
   src="$(copy_source)"
   tmpl="$src/dot_claude/modify_settings.json.tmpl"
-  grep -v '\.hooks = \$can\.hooks' "$tmpl" >"$tmpl.new"
+  awk '{ if (index($0, ".[$ev] = $can.hooks[$ev] + (")) \
+           print "          .[$ev] = ("; \
+         else print }' "$tmpl" >"$tmpl.new"
   mv "$tmpl.new" "$tmpl"
+  grep -q '\.\[\$ev\] = ($' "$tmpl" || fail "fixture did not drop the rtk prepend"
 
   export REPO="$src"
   assert_fail check-modify-settings.sh
   assert_out '.hooks.PreToolUse[0].hooks[0].command'
+}
+
+# NEGATIVE: go back to replacing the whole hooks block (SB-2298). It looks like
+# a simplification and the rtk hook is still right, but every hook another app
+# installed (Orca's, on the mac mini) is deleted on the next apply.
+test_clobbering_other_hooks_is_caught() {
+  need_bin chezmoi jq
+  src="$(copy_source)"
+  tmpl="$src/dot_claude/modify_settings.json.tmpl"
+  awk '{ print; if (index($0, ".statusLine = $can.statusLine")) \
+           print "  | .hooks = $can.hooks" }' "$tmpl" >"$tmpl.new"
+  mv "$tmpl.new" "$tmpl"
+  grep -q '\.hooks = \$can\.hooks' "$tmpl" || fail "fixture did not add the wholesale replace"
+
+  export REPO="$src"
+  assert_fail check-modify-settings.sh
+  assert_out "expected 'orca-pre'"
+  assert_out "expected 'orca-stop'"
 }
 
 # NEGATIVE: make the template non-idempotent. A merge that produces a different

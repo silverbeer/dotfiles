@@ -5,7 +5,10 @@
 # runtime (enabledPlugins, permissions, theme, tui, skipWorkflowUsageWarning),
 # so whole-file management conflicted on every `chezmoi apply`. This script
 # receives the CURRENT file on stdin and emits a merged result:
-#   - ENFORCE  hooks (rtk) + statusLine        (chezmoi-owned infra, always canonical)
+#   - ENFORCE  statusLine                      (chezmoi-owned infra, always canonical)
+#   - ENFORCE  the rtk hook                    (first in its event; any stale rtk entry
+#              is replaced; every OTHER hook is kept: apps such as Orca install
+#              their own, and replacing the whole block deleted them, SB-2298)
 #   - UNION    permissions.allow               (base ∪ whatever the machine added; never removes)
 #   - SEED     plugins / marketplaces / theme   (defaults only when absent; live wins if present)
 #   - PRESERVE everything else (tui, warnings, future keys) untouched
@@ -39,7 +42,14 @@ JSON
 
 jq -n --argjson cur "$cur" --argjson can "$canonical" '
   ($can * $cur)                                    # seed defaults; live values win (keeps plugins/theme/tui/warnings)
-  | .hooks = $can.hooks                             # enforce the rtk hook
+  | .hooks = (                                      # enforce the rtk hook, keep all others
+      ($cur.hooks // {}) as $live
+      | reduce ($can.hooks | keys[]) as $ev ($live;
+          .[$ev] = $can.hooks[$ev] + (
+            (.[$ev] // [])
+            | map(.hooks = ((.hooks // []) | map(select((.command // "") | endswith("/.claude/hooks/rtk-rewrite.sh") | not))))
+            | map(select(.hooks | length > 0))
+          )))
   | .statusLine = $can.statusLine                   # enforce the statusline
   | ($cur.permissions.allow // []) as $have
   | .permissions.allow = ($have + ($can.permissions.allow - $have))   # union, live order preserved (no sort churn)

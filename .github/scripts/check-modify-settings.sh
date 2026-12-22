@@ -3,7 +3,9 @@
 # template, then feed it the CURRENT settings.json on stdin and inspect what it
 # emits. The contract is:
 #
-#   ENFORCE  hooks + statusLine    always canonical, live value discarded
+#   ENFORCE  statusLine            always canonical, live value discarded
+#   ENFORCE  the rtk hook          first in PreToolUse, stale copies replaced,
+#                                  every other hook kept (SB-2298)
 #   UNION    permissions.allow     base union machine-added, never removes
 #   SEED     plugins / theme       default only when absent, live wins
 #   PRESERVE everything else       tui, warnings, keys that do not exist yet
@@ -33,7 +35,14 @@ seed="$(jq -n '{
   theme: "light-daltonized",
   tui: { diffMode: "inline" },
   skipWorkflowUsageWarning: true,
-  hooks: { PreToolUse: [] },
+  hooks: {
+    PreToolUse: [
+      { matcher: "Bash", hooks: [ { type: "command", command: "/old/home/.claude/hooks/rtk-rewrite.sh" },
+                                  { type: "command", command: "/other/bash-hook.sh" } ] },
+      { matcher: "*", hooks: [ { type: "command", command: "orca-pre" } ] }
+    ],
+    Stop: [ { hooks: [ { type: "command", command: "orca-stop" } ] } ]
+  },
   statusLine: { type: "command", command: "/stale" }
 }')"
 
@@ -58,6 +67,10 @@ check '.permissions.allow | index("Bash(gh api:*)") != null' 'true' # machine-ad
 check '.permissions.allow | index("Bash(linear:*)") != null' 'true' # canonical permission added
 check '.enabledPlugins["caveman@caveman"]' 'true'                  # seeded default appears
 check '.hooks.PreToolUse[0].hooks[0].command' "$home/.claude/hooks/rtk-rewrite.sh"
+check '[.hooks[][].hooks[].command | select(endswith("rtk-rewrite.sh"))] | length' '1'  # stale rtk path replaced, not duplicated
+check '[.hooks.PreToolUse[].hooks[].command] | index("/other/bash-hook.sh") != null' 'true' # sibling of the stale rtk hook kept
+check '[.hooks.PreToolUse[] | select(.matcher == "*") | .hooks[].command] | join(",")' 'orca-pre' # other apps' hooks kept
+check '.hooks.Stop[0].hooks[0].command' 'orca-stop'                # events chezmoi does not own kept
 check '.statusLine.command' "$home/.claude/statusLine.sh"          # enforced, not merged
 
 out2="$(run "$out1")"
