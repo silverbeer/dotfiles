@@ -255,5 +255,17 @@
     ],
     "ghRepo": "sb-bots",
     "epicGlobs": []
+  },
+  {
+    "label": "MV",
+    "dirGlobs": [
+      "money-vault"
+    ],
+    "ghRepo": "money-vault",
+    "epicGlobs": [
+      "mv \u2014*",
+      "mv -*",
+      "money vault*"
+    ]
   }
 ]
