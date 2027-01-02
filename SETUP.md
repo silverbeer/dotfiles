@@ -25,6 +25,9 @@ brew install chezmoi
 ```
 
 Other tools (`gh`, `jq`, `rtk`, `1password-cli`, `uv`) install automatically via chezmoi run scripts in Step 3.
+`uv` is pinned to the version the SB Python standard requires (`UV_VERSION` in
+`run_onchange_install-uv.sh`, currently 0.14.0); changing it re-runs the script on
+every machine at the next `chezmoi apply`. No project venv goes on `PATH`.
 
 Authenticate GitHub CLI **after** Step 3:
 ```bash

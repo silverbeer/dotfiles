@@ -63,13 +63,8 @@ fi
 
 export APP_ENV={{ dig "appEnv" "prod" . }}
 
-# missing-table backend venv on PATH. Guarded because this file is shared with a
-# machine that may not have the repo checked out — an unguarded prepend would put
-# a non-existent directory on PATH there. Recovered from drift: it had been
-# appended directly to ~/.zshrc, which the next `chezmoi apply` would have eaten.
-if [ -d "{{ .chezmoi.homeDir }}/gitrepos/missing-table/backend/.venv/bin" ]; then
-  export PATH="{{ .chezmoi.homeDir }}/gitrepos/missing-table/backend/.venv/bin:$PATH"
-fi
+# No project venv goes on PATH: one would shadow uv and every other tool in
+# every repo (SB-2349). `mt` comes from `uv tool install -e` into ~/.local/bin.
 
 # Completion system. This used to live inside the OpenClaw block, so removing
 # that tool (SB-392) silently took zsh completions with it — keep it standalone.
